@@ -33,15 +33,17 @@
     },
     "client": {
       "inject": [
+        "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-session-status",
         "@deepseek-ai/dsh-client-ui-workspace"
       ],
       "platform": "web",
       "immediately": true
-    },
-    "engines": {
-      "dsh": ">=0.2.2-rc.1 <0.3.0-0"
     }
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.2 <0.4.0-0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.1.0"

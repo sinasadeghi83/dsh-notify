@@ -1,11 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const clientPath = join(here, "..", "lib", "client.js");
+const packagePath = join(here, "..", "package.json");
 
 let loadCounter = 0;
 
@@ -176,5 +178,84 @@ test("subagent summaries are suppressed from notifications", async () => {
 test("the bundle exposes a Cordis apply and inject list", async () => {
   const mod = await loadClientModule();
   assert.equal(typeof mod.apply, "function");
-  assert.deepEqual(mod.inject, ["uiSession", "sessions", "uiWorkspace"]);
+  assert.deepEqual(mod.inject, ["uiSession", "uiSession.sessionStatus", "sessions", "uiWorkspace"]);
+});
+
+test("package manifest declares ui-session-status client inject and engines.dsh", () => {
+  const pkg = JSON.parse(readFileSync(packagePath, "utf8"));
+  assert.ok(pkg.dsh?.client?.inject?.includes("@deepseek-ai/dsh-client-ui-session-status"));
+  assert.ok(pkg.dsh?.client?.inject?.includes("@deepseek-ai/dsh-client-ui-session"));
+  assert.ok(pkg.dsh?.client?.inject?.includes("@deepseek-ai/dsh-client-ui-workspace"));
+  assert.ok(pkg.dsh?.client?.inject?.includes("@deepseek-ai/dsh-api-session-controller"));
+  assert.equal(pkg.dsh?.engines, undefined);
+  assert.equal(typeof pkg.engines?.dsh, "string");
+});
+
+test("apply only reads services declared in inject and cleans up on dispose", async () => {
+  const mod = await loadClientModule();
+  const declared = new Set(mod.inject);
+  let unsubscribed = false;
+  let disposed;
+
+  const listeners = new Set();
+  const statusSource = {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        unsubscribed = true;
+        listeners.delete(listener);
+      };
+    },
+    getSnapshot() {
+      return new Map();
+    },
+  };
+
+  const uiSessionProxy = new Proxy({}, {
+    get(_target, prop) {
+      if (prop === "sessionStatus") {
+        if (!declared.has("uiSession.sessionStatus")) {
+          throw new Error('cannot get property "uiSession.sessionStatus" without inject');
+        }
+        return statusSource;
+      }
+      return undefined;
+    },
+  });
+
+  const ctx = new Proxy({
+    effect(fn) {
+      disposed = fn();
+    },
+  }, {
+    get(target, prop) {
+      if (prop in target) return target[prop];
+      if (!declared.has(String(prop))) {
+        throw new Error('cannot get property "' + String(prop) + '" without inject');
+      }
+      if (prop === "uiSession") return uiSessionProxy;
+      if (prop === "sessions") return { list: { getSnapshot: () => ({ ids: [], byId: {} }) } };
+      if (prop === "uiWorkspace") return { openSession() {} };
+      return undefined;
+    },
+  });
+
+  const prevDocument = globalThis.document;
+  globalThis.document = {
+    documentElement: { dataset: {} },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  try {
+    mod.apply(ctx);
+    assert.equal(globalThis.document.documentElement.dataset.dshNotify, "ready");
+    assert.equal(typeof globalThis.window.__dshNotify?.test, "function");
+    assert.equal(typeof disposed, "function");
+    disposed();
+    assert.equal(unsubscribed, true);
+    assert.equal(globalThis.document.documentElement.dataset.dshNotify, undefined);
+    assert.equal(globalThis.window.__dshNotify, undefined);
+  } finally {
+    globalThis.document = prevDocument;
+  }
 });
