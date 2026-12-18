@@ -86,7 +86,7 @@ Also delete the `dsh-notify` entry from `dsh.profile.bundles` in
 
 - `lib/index.js` is the Host-side no-op required by the Cordis Loader.
 - `lib/client.js` is a source client bundle in DSH's `window.__ModuleLoader__` format.
-  It injects `uiSession`, `sessions`, and `uiWorkspace`, subscribes to
+  It injects `uiSession`, `uiSession.sessionStatus`, `sessions`, and `uiWorkspace`, subscribes to
   `ctx.uiSession.sessionStatus`, and diffs each Session's
   `running` / `pendingInteraction` values.
 - `statusSignature()` / `diffStatus()` are pure and unit-tested; an action event is
