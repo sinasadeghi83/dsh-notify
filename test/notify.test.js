@@ -117,8 +117,12 @@ test("statusSignature normalizes running and pending identity", async () => {
     running: true,
     pendingKey: null,
   });
+  assert.deepEqual(statusSignature({ running: undefined, pendingInteraction: undefined }), {
+    running: undefined,
+    pendingKey: null,
+  });
   assert.deepEqual(statusSignature({ running: undefined, pendingInteraction: { kind: "approval", key: "a1" } }), {
-    running: false,
+    running: undefined,
     pendingKey: "approval:a1",
   });
   assert.deepEqual(statusSignature({ running: false, pendingInteraction: { kind: "question", key: 7 } }), {
@@ -131,6 +135,7 @@ test("diffStatus reports one action when a request appears or changes", async ()
   const { diffStatus } = (await loadClientModule()).__test;
 
   assert.deepEqual(diffStatus({ running: true, pendingKey: null }, { running: true }), []);
+  assert.deepEqual(diffStatus({ running: true, pendingKey: null }, { running: undefined }), []);
   assert.deepEqual(diffStatus({ running: true, pendingKey: null }, { running: false }), ["done"]);
   assert.deepEqual(diffStatus({ running: false, pendingKey: null }, { running: false }), []);
   assert.deepEqual(
@@ -178,7 +183,7 @@ test("subagent summaries are suppressed from notifications", async () => {
 test("the bundle exposes a Cordis apply and inject list", async () => {
   const mod = await loadClientModule();
   assert.equal(typeof mod.apply, "function");
-  assert.deepEqual(mod.inject, ["uiSession", "uiSession.sessionStatus", "sessions", "uiWorkspace"]);
+  assert.deepEqual(mod.inject, ["uiSession", "uiSession:sessionStatus", "sessions", "uiWorkspace"]);
 });
 
 test("package manifest declares ui-session-status client inject and engines.dsh", () => {
@@ -214,8 +219,8 @@ test("apply only reads services declared in inject and cleans up on dispose", as
   const uiSessionProxy = new Proxy({}, {
     get(_target, prop) {
       if (prop === "sessionStatus") {
-        if (!declared.has("uiSession.sessionStatus")) {
-          throw new Error('cannot get property "uiSession.sessionStatus" without inject');
+        if (!declared.has("uiSession:sessionStatus")) {
+          throw new Error('cannot get property "uiSession:sessionStatus" without inject');
         }
         return statusSource;
       }
